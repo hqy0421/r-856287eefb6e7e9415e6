@@ -16,11 +16,11 @@ import { BudgetPane } from './budget.mjs';
 
 const bind = uiBindings();
 const catalog = new CatalogPane(bind.catalog, bind['label-matches']);
-const sheets = new SheetsPane(bind.viewport);
-const comparison = new ComparisonPane(bind);
-const search = new SearchPane(bind);
 let frame = null;
 const desk = new Desk(requestPaint);
+const sheets = new SheetsPane(bind.viewport, desk);
+const comparison = new ComparisonPane(bind);
+const search = new SearchPane(bind);
 const coverage = new CoveragePane(document.getElementById('coverage-detail'));
 const review = new HandoffCheckPane(document.getElementById('handoff-check'), () => desk.volume?.directory);
 const profile = new ProfilePane(document.getElementById('station-profile'), desk);

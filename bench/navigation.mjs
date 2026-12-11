@@ -70,10 +70,20 @@ export class ReadingWindow {
 
 const keyRoot = 'range-folio-position:';
 
-export function saveReadingPosition(directory, ordinal) {
+export function normalizePosition(value, count) {
+  if (!value || !Number.isInteger(value.ordinal)) return null;
+  const ordinal = clampedOrdinal(value.ordinal, count);
+  if (ordinal === null) return null;
+  const offset = Number(value.offset);
+  return { ordinal, offset: Number.isFinite(offset) && offset > 0 ? offset : 0 };
+}
+
+export function saveReadingPosition(directory, position) {
   const key = keyRoot + directory.id;
+  const normalized = normalizePosition(position, directory.pages.length);
+  if (!normalized) return;
   try {
-    localStorage.setItem(key, String(ordinal));
+    localStorage.setItem(key, JSON.stringify(normalized));
   } catch {
     // Reading remains available in profiles where storage is disabled.
   }
@@ -81,8 +91,9 @@ export function saveReadingPosition(directory, ordinal) {
 
 export function readSavedPosition(directory) {
   try {
-    const value = localStorage.getItem(keyRoot + directory.id);
-    return clampedOrdinal(value, directory.pages.length);
+    const raw = localStorage.getItem(keyRoot + directory.id);
+    if (!raw) return null;
+    return normalizePosition(JSON.parse(raw), directory.pages.length);
   } catch {
     return null;
   }

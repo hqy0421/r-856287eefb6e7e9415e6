@@ -4,7 +4,7 @@ import { TraceBook } from '../delivery/timeline.mjs';
 import { libraryOptions, openHttp } from '../delivery/http-reader.mjs';
 import { openFile } from '../delivery/file-reader.mjs';
 import { Inspection, queryReadText } from './inspection.mjs';
-import { ordinalFromHash, ReadingWindow, readSavedPosition, saveReadingPosition } from './navigation.mjs';
+import { ordinalFromHash, ReadingWindow, normalizePosition, readSavedPosition, saveReadingPosition } from './navigation.mjs';
 
 export class Desk {
   constructor(repaint) {
@@ -22,6 +22,8 @@ export class Desk {
     this.opening = false;
     this.lifecycle = 0;
     this.generation = 0;
+    this.pendingRestore = null;
+    this.savedPosition = null;
     this.length = 3;
     this.mode = 'map';
     this.edition = '';
@@ -76,9 +78,21 @@ export class Desk {
       this.labelMatches = [];
       this.queryHits = [];
       this.searchTerm = '';
+      this.savedPosition = null;
+      this.pendingRestore = null;
       if (useHash) {
         const ordinal = ordinalFromHash(location.hash, volume.directory.pages.length);
-        if (ordinal !== null) this.window.setAnchor(ordinal);
+        if (ordinal !== null) {
+          this.window.setAnchor(ordinal);
+          this.pendingRestore = { ordinal, offset: 0 };
+        }
+      }
+      if (!this.pendingRestore) {
+        const saved = readSavedPosition(volume.directory);
+        if (saved) {
+          this.window.setAnchor(saved.ordinal);
+          this.pendingRestore = saved;
+        }
       }
       this.show('打开' + volume.directory.edition);
       this.openWindow();
@@ -108,18 +122,19 @@ export class Desk {
 
   openWindow() {
     this.lifecycle += 1;
-    saveReadingPosition(this.volume.directory, this.window.first);
     this.notice = '阅读窗 ' + this.window.describe().title;
-    for (const entry of this.window.entries()) {
-      this.store.open(entry, '阅读窗');
-    }
     this.repaint();
   }
 
   setLength(length) {
     if (this.window) {
+      const retained = this.viewPosition();
       this.window.setLength(length);
       this.length = this.window.length;
+      if (retained) {
+        this.window.setAnchor(retained.ordinal);
+        this.pendingRestore = retained;
+      }
       this.openWindow();
     }
   }
@@ -132,13 +147,26 @@ export class Desk {
     this.repaint();
   }
 
+  rememberPosition(position) {
+    if (!this.volume) return;
+    const normalized = normalizePosition(position, this.volume.directory.pages.length);
+    if (!normalized) return;
+    this.savedPosition = normalized;
+    saveReadingPosition(this.volume.directory, normalized);
+  }
+
+  viewPosition() {
+    return this.savedPosition ?? readSavedPosition(this.volume.directory);
+  }
+
   resume() {
     if (!this.window) return;
-    const ordinal = readSavedPosition(this.volume.directory);
-    if (ordinal === null) {
+    const position = readSavedPosition(this.volume.directory);
+    if (position === null) {
       this.show('本卷尚未存下阅读位置');
     } else {
-      this.navigate(ordinal);
+      this.pendingRestore = position;
+      this.navigate(position.ordinal);
     }
   }
 
